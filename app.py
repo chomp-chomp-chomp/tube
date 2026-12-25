@@ -160,7 +160,13 @@ class _YDLLogger:
 
     Without this, yt-dlp writes raw 'ERROR: ...' lines to stderr even
     when quiet=True, which makes server logs confusing.
+
+    Warnings are held back in ``warnings`` so that a caller can print them
+    only if the download fails.
     """
+    def __init__(self):
+        self.warnings: list[str] = []
+
     def debug(self, msg):
         pass
 
@@ -168,7 +174,7 @@ class _YDLLogger:
         pass
 
     def warning(self, msg):
-        print(f"[chompy] yt-dlp warn: {msg}")
+        self.warnings.append(msg)
 
     def error(self, msg):
         print(f"[chompy] yt-dlp error: {msg}")
@@ -472,6 +478,7 @@ def _download_worker(job_id: str, url: str, fmt: str, quality: str):
     # Block here if too many downloads are already running.
     # The job stays in "queued" state (visible in the UI) until a slot opens.
     _dl_semaphore.acquire()
+    logger = _YDLLogger()
     try:
         with jobs_lock:
             jobs[job_id]["status"] = "starting"
@@ -480,8 +487,7 @@ def _download_worker(job_id: str, url: str, fmt: str, quality: str):
         max_bytes = MAX_FILE_SIZE_MB * 1024 * 1024
         base_opts = {
             "quiet": True,
-            "no_warnings": True,
-            "logger": _YDLLogger(),
+            "logger": logger,
             "js_runtimes": {"node": {}},
             "progress_hooks": [_make_progress_hook(job_id)],
             "max_filesize": max_bytes,
@@ -632,6 +638,9 @@ def _download_worker(job_id: str, url: str, fmt: str, quality: str):
             jobs[job_id]["filename"] = filename
 
     except Exception as exc:
+        # dict.fromkeys drops repeats from fallback attempts, keeping order.
+        for warning in dict.fromkeys(logger.warnings):
+            print(f"[chompy] yt-dlp warn: {warning}")
         error_msg = str(exc)
         if _is_youtube(url) and _is_retriable_format_error(exc):
             hint = _available_format_hint(url)
