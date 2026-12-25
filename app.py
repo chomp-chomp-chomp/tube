@@ -633,7 +633,7 @@ def _download_worker(job_id: str, url: str, fmt: str, quality: str):
 
     except Exception as exc:
         error_msg = str(exc)
-        if _is_retriable_format_error(exc):
+        if _is_youtube(url) and _is_retriable_format_error(exc):
             hint = _available_format_hint(url)
             extra = (
                 "All fallback clients (web_creator, mweb, android, pytubefix) "
@@ -793,20 +793,6 @@ def _gallerydl_worker(job_id: str, url: str):
 
     except Exception as exc:
         error_msg = str(exc)
-        if _is_retriable_format_error(exc):
-            hint = _available_format_hint(url)
-            extra = (
-                "All fallback clients (web_creator, mweb, android, ios, pytubefix) "
-                "were attempted. "
-                + ("Node.js is NOT installed — the PO-token plugin cannot run. "
-                   "Install Node.js >= 20 to fix YouTube downloads."
-                   if not _NODE_AVAILABLE else
-                   "The PO-token plugin should be active (Node.js found). "
-                   "Try uploading fresh cookies in Settings or updating yt-dlp.")
-            )
-            error_msg = f"{error_msg}. {extra}"
-            if hint:
-                error_msg = f"{error_msg} {hint}"
         with jobs_lock:
             jobs[job_id]["status"] = "error"
             jobs[job_id]["error"] = error_msg
