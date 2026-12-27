@@ -5,9 +5,9 @@ set picked to choose from list menuItems with title "Chompy DL" with prompt "Wha
 if picked is false then return
 set choice to item 1 of picked
 
-set toolPath to "~/Downloads/yt-dlp_macos"
+set toolPath to "~/Documents/yt-dlp_macos"
 set setupCmd to "export PATH=\"/opt/homebrew/opt/ffmpeg-full/bin:/usr/local/opt/ffmpeg-full/bin:$PATH:/opt/homebrew/bin:/usr/local/bin\"; "
-set installCmd to "[ -x " & toolPath & " ] || { curl -fL -o " & toolPath & " https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_macos && chmod +x " & toolPath & "; }; "
+set installCmd to "[ -x " & toolPath & " ] || mv ~/Downloads/yt-dlp_macos " & toolPath & " 2>/dev/null || { curl -fL -o " & toolPath & " https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_macos && chmod +x " & toolPath & "; }; "
 set evenSize to "scale=trunc(iw/2)*2:trunc(ih/2)*2"
 set encodeOptions to " -pix_fmt yuv420p -c:a aac "
 -- $f is the input, $o the output and $p the progress file. caffeinate stops the Mac sleeping.
@@ -49,7 +49,7 @@ else if choice is "Convert and burn a subtitle file" then
 	if videoCodec is "" then return
 	-- Resizing comes first, so the text is drawn sharply at the final size.
 	set jobCmd to "s=" & quoted form of subFile & "; d=$(mktemp -d) && cp \"$s\" \"$d/subs.${s##*.}\" && cd \"$d\" && " & ffStart & " -vf \"" & sizeFilter & ",subtitles=subs.${s##*.}\" " & videoCodec & encodeOptions & "\"$o\""
-	runJobs(setupCmd, {videoFile}, " subtitled", jobCmd)
+	runJobs(setupCmd, {videoFile}, subsSuffix(setupCmd, videoFile, sizeFilter), jobCmd)
 	return
 else if choice is "Burn in subtitles already inside a video" then
 	set videoFile to pickVideo(setupCmd)
@@ -77,7 +77,7 @@ else if choice is "Burn in subtitles already inside a video" then
 	else
 		set jobCmd to "d=$(mktemp -d) && ln -s \"$f\" \"$d/in\" && cd \"$d\" && " & ffStart & " -vf \"subtitles=in:si=" & trackNumber & "," & sizeFilter & "\"" & outputOptions
 	end if
-	runJobs(setupCmd, {videoFile}, " subtitled", jobCmd)
+	runJobs(setupCmd, {videoFile}, subsSuffix(setupCmd, videoFile, sizeFilter), jobCmd)
 	return
 else if choice is "Update the downloader" then
 	set runCmd to toolPath & " -U"
@@ -153,6 +153,15 @@ on askOutputSize(evenSize)
 end askOutputSize
 
 -- Returns the ffmpeg video settings for the chosen speed, or "" if cancelled.
+-- " (subs 720p CDL)": the number is the shorter side of the new video.
+on subsSuffix(setupCmd, videoFile, sizeFilter)
+	set shortSide to (do shell script setupCmd & "ffprobe -v error -select_streams v:0 -show_entries stream=width,height -of csv=p=0 " & quoted form of videoFile & " | awk -F, 'NR==1 {print ($1<$2)?$1:$2}'") as integer
+	repeat with target in {1080, 720, 480}
+		if sizeFilter contains ("min(" & target & ",") and shortSide > target then set shortSide to target as integer
+	end repeat
+	return " (subs " & shortSide & "p CDL)"
+end subsSuffix
+
 on askSpeed(crf, hardwareQuality, intelBitrate)
 	set speedPick to choose from list {"Normal", "Fast", "Very Fast", "Hardware (quickest)"} with prompt "Encoding speed?" default items {"Fast"}
 	if speedPick is false then return ""

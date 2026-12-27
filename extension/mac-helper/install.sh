@@ -5,9 +5,13 @@ set -euo pipefail
 name="me.chmp.chompy_dl"
 here="$(cd "$(dirname "$0")" && pwd)"
 app="$HOME/Library/Application Support/Chompy DL"
-tool="$HOME/Downloads/yt-dlp_macos"
+tool="$HOME/Documents/yt-dlp_macos"
 
-mkdir -p "$app" "$HOME/Downloads"
+mkdir -p "$app" "$HOME/Documents"
+# Earlier versions kept yt-dlp in Downloads.
+if [ ! -e "$tool" ] && [ -e "$HOME/Downloads/yt-dlp_macos" ]; then
+  mv "$HOME/Downloads/yt-dlp_macos" "$tool"
+fi
 cp "$here/chompy_host.py" "$app/chompy_host.py"
 chmod +x "$app/chompy_host.py"
 xattr -c "$app/chompy_host.py" 2>/dev/null || true

@@ -33,7 +33,7 @@ def command_for(message):
         options += " -o " + shlex.quote(name.replace("%", "%%") + ".%(ext)s")
     path = ("export PATH=\"/opt/homebrew/opt/ffmpeg-full/bin:/usr/local/opt/ffmpeg-full/bin:"
             "$PATH:/opt/homebrew/bin:/usr/local/bin\"; ")
-    return path + "~/Downloads/yt-dlp_macos " + options + " -- " + shlex.quote(url)
+    return path + "~/Documents/yt-dlp_macos " + options + " -- " + shlex.quote(url)
 
 
 def run_in_terminal(command):
