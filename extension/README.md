@@ -17,6 +17,7 @@ Keep the folder where it is: Chrome loads the extension from it.
 - Tick items and click **Download**. Files go to `Downloads/Chompy DL/<page title>/`.
 - Streamed and embedded videos have **Send to Chompy DL** and **Copy link** buttons instead.
 - **Auto-scroll** scrolls the page for you. It stops at the end, after 150 steps, or when you click Stop.
+- **Find full size** follows thumbnail links, up to 100 per click, and swaps in bigger copies it finds.
 - **Zip** puts the ticked files into one zip in `Downloads/Chompy DL/` (up to 1 GB).
 - Press play on a video to have its stream listed. Then send it to Chompy DL.
 - The **Needs Chompy DL** filter shows only the videos the browser cannot download itself.

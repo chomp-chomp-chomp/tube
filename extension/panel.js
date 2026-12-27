@@ -6,6 +6,8 @@ let pageUrl = "";
 let scrolling = false;
 let zipping = false;
 let noticeUntil = 0;
+let searching = false;
+const replaced = new Set(); // thumbnails for which the bigger picture is listed
 const playlists = new Map(); // playlist url -> what reading it told us
 const variants = new Set();  // playlists that are one quality of a listed stream
 
@@ -25,6 +27,8 @@ function addCard(item) {
   const old = cards.get(key);
   if (old) {
     if (item.thumb && !old.hasThumb) setThumb(old, item.thumb);
+    if (item.page && !old.upgraded) old.item.page = item.page;
+    if (item.small) old.item.small = item.small;
     return;
   }
 
@@ -128,10 +132,21 @@ function setThumb(card, src) {
       card.width = img.naturalWidth;
       card.height = img.naturalHeight;
       card.label.textContent = `${card.width}×${card.height}`;
+      // The link really was a picture, so the small copy is not needed.
+      if (card.item.small) replaced.add(card.item.small);
     }
     update();
   };
-  img.onerror = () => { card.thumb.textContent = "No preview"; };
+  img.onerror = () => {
+    card.thumb.textContent = "No preview";
+    // Some links ending in .jpg are really pages: search those like any other page.
+    const small = card.item.small && cards.get(card.item.small);
+    if (small) {
+      small.item.page = card.item.url;
+      card.broken = true;
+      update();
+    }
+  };
   img.src = src;
   card.thumb.replaceChildren(img);
   card.hasThumb = true;
@@ -140,6 +155,7 @@ function setThumb(card, src) {
 function visible(card) {
   const wanted = $("type").value;
   const isImage = card.item.type === "image";
+  if (card.broken || (isImage && replaced.has(card.item.url))) return false;
   if (wanted === "image" && !isImage) return false;
   if (wanted === "video" && isImage) return false;
   if (wanted === "chompy" && !["link", "stream", "hls"].includes(card.item.type)) return false;
@@ -148,11 +164,11 @@ function visible(card) {
   return !isImage || !card.width || Math.max(card.width, card.height) >= Number($("min").value);
 }
 
-const selected = () => [...cards.values()].filter((c) => c.box?.checked && !c.node.hidden);
+const selected = () => [...new Set(cards.values())].filter((c) => c.box?.checked && !c.node.hidden);
 
 function update() {
   let shown = 0;
-  for (const card of cards.values()) {
+  for (const card of new Set(cards.values())) {
     card.node.hidden = !visible(card);
     card.node.classList.toggle("selected", Boolean(card.box?.checked));
     if (!card.node.hidden) shown++;
@@ -161,7 +177,10 @@ function update() {
   $("download").disabled = !count;
   $("download").textContent = count ? `Download ${count}` : "Download";
   $("zip").disabled = zipping || !count;
-  if (zipping || Date.now() < noticeUntil) return;
+  const linked = expandable().length;
+  $("full").disabled = searching || !linked;
+  $("full").textContent = linked ? `Find full size (${linked})` : "Find full size";
+  if (zipping || searching || Date.now() < noticeUntil) return;
   $("status").textContent = shown
     ? `${shown} shown. Scroll the page to find more.`
     : "Nothing found yet. Scroll the page or lower the size filter.";
@@ -175,6 +194,7 @@ function notice(text) {
 
 function reset() {
   cards.clear();
+  replaced.clear();
   $("grid").replaceChildren();
 }
 
@@ -273,7 +293,7 @@ async function autoScroll() {
   }
   scrolling = false;
   $("scroll").textContent = "Auto-scroll";
-  notice(`${reason} ${[...cards.values()].filter((c) => !c.node.hidden).length} shown.`);
+  notice(`${reason} ${[...new Set(cards.values())].filter((c) => !c.node.hidden).length} shown.`);
 }
 
 async function loop() {
@@ -363,6 +383,42 @@ $("zip").onclick = async () => {
   notice(failed
     ? `Zipped ${files.length}. Left out ${failed} (failed or too big), still ticked.`
     : `Zipped ${files.length}.`);
+};
+
+// Thumbnails that lead to a page not yet searched. Includes ones the size
+// filter hides, since thumbnails are usually small. Icons are skipped.
+const expandable = () => [...new Set(cards.values())].filter((c) =>
+  c.item.page && !c.searched && !replaced.has(c.item.url) && Math.max(c.width, c.height) >= 80);
+
+const PER_CLICK = 100;
+
+$("full").onclick = async () => {
+  const queue = expandable().slice(0, PER_CLICK), list = cards;
+  const results = [];
+  searching = true;
+  update();
+  for (const [i, card] of queue.entries()) {
+    $("status").textContent = `Searching linked page ${i + 1} of ${queue.length}…`;
+    card.searched = true;
+    const best = await findFullSize(card.item.page, card.item.url, card.width, card.height);
+    if (best) results.push({ card, best });
+  }
+  // One picture offered for different thumbnails is a site logo or banner.
+  const times = new Map();
+  for (const { best } of results) times.set(best.url, (times.get(best.url) || 0) + 1);
+  let found = 0;
+  for (const { card, best } of results) {
+    if (times.get(best.url) > 1 || list.has(best.url)) continue;
+    card.upgraded = true;
+    card.item.url = best.url;
+    card.label.title = best.url;
+    list.set(best.url, card);
+    setThumb(card, best.url);
+    found++;
+  }
+  searching = false;
+  notice(`Found bigger copies for ${found} of ${queue.length}.`);
+  update();
 };
 
 $("all").onclick = () => {

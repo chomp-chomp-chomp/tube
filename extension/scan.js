@@ -52,10 +52,9 @@ function scanPage() {
     return best;
   };
 
-  for (const img of document.images) {
-    addImage(largestFromSrcset(img.getAttribute("srcset")) || img.currentSrc ||
-             img.getAttribute("data-src") || img.src);
-  }
+  const imageOf = (img) => largestFromSrcset(img.getAttribute("srcset")) || img.currentSrc ||
+    img.getAttribute("data-src") || img.src;
+  for (const img of document.images) addImage(imageOf(img));
 
   for (const el of document.querySelectorAll("body *")) {
     const bg = getComputedStyle(el).backgroundImage;
@@ -67,7 +66,16 @@ function scanPage() {
   for (const a of document.querySelectorAll("a[href]")) {
     const url = absolute(a.getAttribute("href"));
     if (!url) continue;
-    if (IMAGE.test(url.pathname)) items.push({ type: "image", url: url.href });
+    const inner = a.querySelector("img");
+    const small = inner && absolute(imageOf(inner))?.href;
+    if (IMAGE.test(url.pathname)) {
+      items.push({ type: "image", url: url.href, small: small !== url.href ? small : undefined });
+    } else if (small && url.protocol.startsWith("http") && url.pathname !== "/" &&
+               url.href.split("#")[0] !== location.href.split("#")[0] &&
+               !/log.?out|sign.?out|delete|remove|unsubscribe|vote|cart/i.test(url.href)) {
+      // A thumbnail that leads to another page, which may hold a bigger copy.
+      items.push({ type: "image", url: small, page: url.href });
+    }
     if (VIDEO.test(url.pathname)) items.push({ type: "video", url: url.href });
   }
 
