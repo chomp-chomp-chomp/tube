@@ -250,6 +250,8 @@ $("none").onclick = () => {
 $("scroll").onclick = autoScroll;
 $("clear").onclick = () => { reset(); scan(); };
 $("type").onchange = update;
-$("min").onchange = update;
+// Remember the size filter between visits.
+$("min").value = localStorage.getItem("min") ?? "400";
+$("min").onchange = () => { localStorage.setItem("min", $("min").value); update(); };
 
 loop();

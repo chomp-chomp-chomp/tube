@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Chompy DL",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "List the images and videos on a page, then pick what to download.",
   "minimum_chrome_version": "116",
   "permissions": [
