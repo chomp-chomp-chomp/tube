@@ -1,7 +1,9 @@
 -- Chompy DL for Mac. Open in Script Editor, then File > Export > Application.
 
+property appVersion : "1.0" -- raise this with every change to the app
+
 set menuItems to {"Download a video", "Pick videos from a link", "Download using my Chrome login", "Show video info", "Make videos smaller", "Convert videos to MP4", "Convert and burn a subtitle file", "Burn in subtitles already inside a video", "Update the downloader"}
-set picked to choose from list menuItems with title "Chompy DL" with prompt "What do you want to do?" default items {"Download a video"}
+set picked to choose from list menuItems with title ("Chompy DL " & appVersion) with prompt "What do you want to do?" default items {"Download a video"}
 if picked is false then return
 set choice to item 1 of picked
 
@@ -80,7 +82,7 @@ else if choice is "Burn in subtitles already inside a video" then
 	runJobs(setupCmd, {videoFile}, " (subs {p}p cdl)", jobCmd)
 	return
 else if choice is "Update the downloader" then
-	set runCmd to toolPath & " -U"
+	set runCmd to "echo; echo 'Chompy DL " & appVersion & "'; echo \"yt-dlp version: $(" & toolPath & " --version)\"; echo 'Checking for updates...'; " & toolPath & " -U && echo \"yt-dlp is now: $(" & toolPath & " --version)\""
 else if choice is "Pick videos from a link" then
 	set videoLink to askForLink()
 	if videoLink is "" then return

@@ -12,6 +12,10 @@ Download videos, and convert, shrink or subtitle video files.
 
 The app uses `yt-dlp_macos` in your Documents folder. It moves an older copy there from Downloads, or downloads it if missing. Don't delete it.
 
+## Version
+
+The app's version shows at the top of its menu window, for example **Chompy DL 1.0**. **Update the downloader** also prints it in Terminal, with the yt-dlp version before and after. yt-dlp's version is a date, and updating it doesn't change the app's version.
+
 ## What's in the menu
 
 | Choice | What it does |
