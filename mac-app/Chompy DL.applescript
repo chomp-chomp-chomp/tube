@@ -23,10 +23,10 @@ else if choice is "Make videos smaller" then
 	set sizeName to item 1 of sizePick
 	if sizeName is "Same resolution, more compressed" then
 		set sizeFilter to evenSize
-		set nameSuffix to " (compressed {p}p CDL)"
+		set nameSuffix to " (comp {p}p cdl)"
 	else
 		set sizeFilter to shrinkFilter(sizeName)
-		set nameSuffix to " " & sizeName
+		set nameSuffix to " (comp {p}p cdl)"
 	end if
 	set videoCodec to askSpeed("26", "50", "2500k")
 	if videoCodec is "" then return
@@ -38,7 +38,7 @@ else if choice is "Convert videos to MP4" then
 	set videoCodec to askSpeed("20", "65", "6000k")
 	if videoCodec is "" then return
 	set jobCmd to ffStart & " -vf \"" & evenSize & "\" " & videoCodec & encodeOptions & "\"$o\""
-	runJobs(setupCmd, videoFiles, " converted ({ext})", jobCmd)
+	runJobs(setupCmd, videoFiles, " (conv {ext} {p}p cdl)", jobCmd)
 	return
 else if choice is "Convert and burn a subtitle file" then
 	set videoFile to pickVideo(setupCmd)
@@ -49,7 +49,7 @@ else if choice is "Convert and burn a subtitle file" then
 	if videoCodec is "" then return
 	-- Resizing comes first, so the text is drawn sharply at the final size.
 	set jobCmd to "s=" & quoted form of subFile & "; d=$(mktemp -d) && cp \"$s\" \"$d/subs.${s##*.}\" && cd \"$d\" && " & ffStart & " -vf \"" & sizeFilter & ",subtitles=subs.${s##*.}\" " & videoCodec & encodeOptions & "\"$o\""
-	runJobs(setupCmd, {videoFile}, subsSuffix(setupCmd, videoFile, sizeFilter), jobCmd)
+	runJobs(setupCmd, {videoFile}, " (subs {p}p cdl)", jobCmd)
 	return
 else if choice is "Burn in subtitles already inside a video" then
 	set videoFile to pickVideo(setupCmd)
@@ -77,7 +77,7 @@ else if choice is "Burn in subtitles already inside a video" then
 	else
 		set jobCmd to "d=$(mktemp -d) && ln -s \"$f\" \"$d/in\" && cd \"$d\" && " & ffStart & " -vf \"subtitles=in:si=" & trackNumber & "," & sizeFilter & "\"" & outputOptions
 	end if
-	runJobs(setupCmd, {videoFile}, subsSuffix(setupCmd, videoFile, sizeFilter), jobCmd)
+	runJobs(setupCmd, {videoFile}, " (subs {p}p cdl)", jobCmd)
 	return
 else if choice is "Update the downloader" then
 	set runCmd to toolPath & " -U"
@@ -153,15 +153,6 @@ on askOutputSize(evenSize)
 end askOutputSize
 
 -- Returns the ffmpeg video settings for the chosen speed, or "" if cancelled.
--- " (subs 720p CDL)": the number is the shorter side of the new video.
-on subsSuffix(setupCmd, videoFile, sizeFilter)
-	set shortSide to (do shell script setupCmd & "ffprobe -v error -select_streams v:0 -show_entries stream=width,height -of csv=p=0 " & quoted form of videoFile & " | awk -F, 'NR==1 {print ($1<$2)?$1:$2}'") as integer
-	repeat with target in {1080, 720, 480}
-		if sizeFilter contains ("min(" & target & ",") and shortSide > target then set shortSide to target as integer
-	end repeat
-	return " (subs " & shortSide & "p CDL)"
-end subsSuffix
-
 on askSpeed(crf, hardwareQuality, intelBitrate)
 	set speedPick to choose from list {"Normal", "Fast", "Very Fast", "Hardware (quickest)"} with prompt "Encoding speed?" default items {"Fast"}
 	if speedPick is false then return ""
@@ -186,16 +177,20 @@ on clockText(secs)
 end clockText
 
 -- Fill in the parts of a new name that differ from file to file:
--- {ext} is the original format, {p} the shorter side of the picture.
-on fillSuffix(setupCmd, inPath, nameSuffix)
+-- {ext} is the original format, {p} the shorter side of the new picture.
+on fillSuffix(setupCmd, inPath, nameSuffix, jobCmd)
 	set filled to nameSuffix
 	if filled contains "{ext}" then
 		set ext to do shell script "f=" & quoted form of inPath & "; printf '%s' \"${f##*.}\" | tr '[:upper:]' '[:lower:]'"
 		set filled to replaceText(filled, "{ext}", ext)
 	end if
 	if filled contains "{p}" then
-		set shortSide to do shell script setupCmd & "ffprobe -v error -select_streams v:0 -show_entries stream=width,height -of csv=p=0 " & quoted form of inPath & " | awk -F, 'NR==1 {print ($1<$2)?$1:$2}'"
-		set filled to replaceText(filled, "{p}", shortSide)
+		set shortSide to (do shell script setupCmd & "ffprobe -v error -select_streams v:0 -show_entries stream=width,height -of csv=p=0 " & quoted form of inPath & " | awk -F, 'NR==1 {print ($1<$2)?$1:$2}'") as integer
+		-- A size limit in the command means the new video is at most that big.
+		repeat with target in {1080, 720, 480}
+			if jobCmd contains ("min(" & target & ",") and shortSide > target then set shortSide to target as integer
+		end repeat
+		set filled to replaceText(filled, "{p}", shortSide as text)
 	end if
 	return filled
 end fillSuffix
@@ -216,7 +211,7 @@ on runJobs(setupCmd, videoFiles, nameSuffix, jobCmd)
 	repeat with fileIndex from 1 to fileTotal
 		set inPath to (item fileIndex of videoFiles) as text
 		set shortName to do shell script "basename " & quoted form of inPath
-		set outPath to do shell script "f=" & quoted form of inPath & "; printf '%s' \"${f%.*}\"" & quoted form of (fillSuffix(setupCmd, inPath, nameSuffix) & ".mp4")
+		set outPath to do shell script "f=" & quoted form of inPath & "; printf '%s' \"${f%.*}\"" & quoted form of (fillSuffix(setupCmd, inPath, nameSuffix, jobCmd) & ".mp4")
 		if (do shell script "[ -e " & quoted form of outPath & " ] && echo yes || echo no") is "yes" then
 			set failedNames to failedNames & shortName & ": the new file already exists" & return
 		else
