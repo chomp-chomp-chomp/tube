@@ -1,8 +1,11 @@
 {
   "manifest_version": 3,
   "name": "Chompy DL",
-  "version": "1.4.0",
-  "options_ui": { "page": "help.html", "open_in_tab": true },
+  "version": "1.5.0",
+  "options_ui": {
+    "page": "help.html",
+    "open_in_tab": true
+  },
   "description": "List the images and videos on a page, then pick what to download.",
   "minimum_chrome_version": "116",
   "permissions": [
@@ -12,7 +15,8 @@
     "clipboardWrite",
     "nativeMessaging",
     "webRequest",
-    "storage"
+    "storage",
+    "contextMenus"
   ],
   "host_permissions": [
     "<all_urls>"

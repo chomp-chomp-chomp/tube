@@ -40,9 +40,15 @@
       <button id="scroll">Auto-scroll</button>
       <button id="full" title="Follow thumbnail links to look for bigger copies" disabled>Find full size</button>
     </div>
+    <div class="row">
+      <label title="For videos that only play when you are signed in">
+        <input type="checkbox" id="login"> Send with my browser login
+      </label>
+    </div>
     <p id="status" role="status">Looking…</p>
   </header>
   <main id="grid"></main>
+  <script src="shared.js"></script>
   <script src="scan.js"></script>
   <script src="zip.js"></script>
   <script src="fullsize.js"></script>

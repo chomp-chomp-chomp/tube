@@ -20,6 +20,9 @@ def command_for(message):
     if not is_link(url):
         raise ValueError("That is not a web link.")
     options = "-t mp4 --no-playlist -P ~/Downloads"
+    # Only these fixed names ever reach the command line.
+    if message.get("cookies") in ("chrome", "brave", "edge"):
+        options += " --cookies-from-browser " + message["cookies"]
     referer = message.get("referer")
     if is_link(referer) and referer != url:
         options += " --referer " + shlex.quote(referer)

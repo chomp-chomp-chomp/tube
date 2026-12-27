@@ -236,9 +236,9 @@ async function sendToChompy(item, button) {
     ? { url: item.url, referer: item.referer || pageUrl, name: streamName(item.url) }
     : { url: item.url, referer: pageUrl };
   button.disabled = true;
+  if ($("login").checked) message.cookies = browserName();
   try {
-    const reply = await chrome.runtime.sendNativeMessage("me.chmp.chompy_dl", message);
-    if (!reply.ok) throw new Error(reply.error);
+    await sendToHelper(message);
     button.textContent = "Sent";
   } catch (error) {
     button.textContent = "Send to Chompy DL";
@@ -301,27 +301,17 @@ async function loop() {
   setTimeout(loop, 1500);
 }
 
-const folderName = (title) =>
-  title.replace(/[\\/:*?"<>|~\x00-\x1f]/g, " ").replace(/\s+/g, " ")
-    .replace(/^[. ]+/, "").slice(0, 60).replace(/[. ]+$/, "") || "page";
-
-// Keep Chrome's own file name, but put it in "Downloads/Chompy DL/<page title>".
-const targets = new Map(); // url -> function from Chrome's name to our path
-chrome.downloads.onDeterminingFilename.addListener((download, suggest) => {
-  const target = download.byExtensionId === chrome.runtime.id && targets.get(download.url);
-  if (target) {
-    suggest({ filename: target(download.filename), conflictAction: "uniquify" });
-  } else {
-    suggest();
-  }
-});
+// The background worker does the downloading, so that it can name the folder.
+async function download(url, path) {
+  const reply = await chrome.runtime.sendMessage({ type: "download", url, path });
+  if (!reply.ok) throw new Error(reply.error);
+}
 
 $("download").onclick = async () => {
   const folder = folderName(pageTitle);
   let failed = 0;
   for (const card of selected()) {
-    targets.set(card.item.url, (name) => `Chompy DL/${folder}/${name}`);
-    try { await chrome.downloads.download({ url: card.item.url }); }
+    try { await download(card.item.url, `Chompy DL/${folder}/{name}`); }
     catch { failed++; }
     card.box.checked = false;
   }
@@ -374,8 +364,7 @@ $("zip").onclick = async () => {
   }
   if (files.length) {
     const url = URL.createObjectURL(makeZip(files));
-    targets.set(url, () => `Chompy DL/${title}.zip`);
-    await chrome.downloads.download({ url });
+    await download(url, `Chompy DL/${title}.zip`);
     setTimeout(() => URL.revokeObjectURL(url), 10 * 60 * 1000);
   }
   zipping = false;
