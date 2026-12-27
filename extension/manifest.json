@@ -1,16 +1,37 @@
 {
   "manifest_version": 3,
   "name": "Chompy DL",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "List the images and videos on a page, then pick what to download.",
   "minimum_chrome_version": "116",
-  "permissions": ["sidePanel", "scripting", "downloads", "clipboardWrite"],
-  "host_permissions": ["<all_urls>"],
-  "background": { "service_worker": "background.js" },
-  "side_panel": { "default_path": "panel.html" },
+  "permissions": [
+    "sidePanel",
+    "scripting",
+    "downloads",
+    "clipboardWrite",
+    "nativeMessaging"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "side_panel": {
+    "default_path": "panel.html"
+  },
   "action": {
     "default_title": "Open Chompy DL",
-    "default_icon": { "16": "icons/16.png", "32": "icons/32.png" }
+    "default_icon": {
+      "16": "icons/16.png",
+      "32": "icons/32.png"
+    }
   },
-  "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" }
+  "icons": {
+    "16": "icons/16.png",
+    "32": "icons/32.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  },
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA9wm1ZR1ho0U8ojWqfhr31InMDbuldCmNRNdMLDrYifuwAtiNG32HIXRvVNPWBxCIYhAQQiBFrWBTzI3iM6hYngpwLz1zVQ/H5YXXiNKFIOyPnwQ3kUwmXFqK5FQaM4PHe/bx+5zyVeNYKZV3jvzI36ojSacLwaHKr5A1gNvIc65qwPTynUbJyIkY0uBi2m+nSGqydPw8ePtNYvsmc2Pk/8hQmuHi0HqO8azQ9seesjMNhxtnZTWdHDFnecRdk1d8hjVxRCmdw1CetNXRolxTcT/YYTw4O158lVcu9uzI8AwqeaUJBM0IAJ6jK+1vbMOXRbJ9HarM6e1p8wonGWFbSwIDAQAB"
 }

@@ -15,7 +15,15 @@ Keep the folder where it is: Chrome loads the extension from it.
 
 - Scroll the page to add newly loaded items to the list.
 - Tick items and click **Download**. Files go to `Downloads/Chompy DL/<page title>/`.
-- Streamed and embedded videos have a **Copy link** button instead. Paste the link into the Chompy DL app.
+- Streamed and embedded videos have **Send to Chompy DL** and **Copy link** buttons instead.
+- **Auto-scroll** scrolls the page for you. It stops at the end, after 150 steps, or when you click Stop.
+- The **Needs Chompy DL** filter shows only the videos the browser cannot download itself.
+
+## Set up Send to Chompy DL (Mac, once)
+
+In Terminal, type `bash `, drag `mac-helper/install.sh` into the window, and press Return.
+Then quit and reopen Chrome. The first time you send a video, allow Chrome to control Terminal.
+It needs `python3`, which comes with Homebrew's requirements.
 
 ## Limits
 

@@ -19,3 +19,5 @@ h1 { font-size: 15px; margin: 0; flex: 1; }
 .meta { padding: 4px 6px; display: flex; gap: 4px; align-items: center; }
 .meta span { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .note { padding: 0 6px 6px; font-size: 11px; opacity: .7; }
+.send { margin: 0 6px 6px; }
+.send:disabled { opacity: .6; }

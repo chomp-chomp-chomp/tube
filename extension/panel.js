@@ -2,6 +2,8 @@ const $ = (id) => document.getElementById(id);
 const cards = new Map(); // key -> card
 let pageKey = "";
 let pageTitle = "page";
+let pageUrl = "";
+let scrolling = false;
 
 function el(tag, props = {}) {
   return Object.assign(document.createElement(tag), props);
@@ -43,13 +45,16 @@ function addCard(item) {
       copy.textContent = "Copied";
       setTimeout(() => (copy.textContent = "Copy link"), 1500);
     };
+    const send = el("button", { textContent: "Send to Chompy DL", className: "primary send" });
+    send.onclick = () => sendToChompy(item.url, send);
     label.textContent = new URL(item.url).hostname.replace(/^www\./, "");
     meta.append(label, copy);
+    card.node.append(send);
     card.node.append(el("div", {
       className: "note",
       textContent: item.type === "stream"
-        ? "Streamed video. Paste into Chompy DL. The link may fetch more than one video."
-        : "Paste into Chompy DL to download.",
+        ? "Streamed video. The link may not fetch the one you expect."
+        : "Embedded video.",
     }));
   }
 
@@ -88,6 +93,7 @@ function visible(card) {
   const isImage = card.item.type === "image";
   if (wanted === "image" && !isImage) return false;
   if (wanted === "video" && isImage) return false;
+  if (wanted === "chompy" && card.item.type !== "link" && card.item.type !== "stream") return false;
   // SVGs without a fixed size and unloaded previews report 0: keep those.
   return !isImage || !card.width || Math.max(card.width, card.height) >= Number($("min").value);
 }
@@ -127,6 +133,7 @@ async function scan() {
     const key = `${tab.id}:${top.page.loadedAt}`;
     if (key !== pageKey) { reset(); pageKey = key; }
     pageTitle = top.page.title || "page";
+    pageUrl = tab.url;
     for (const frame of frames) frame.result?.items.forEach(addCard);
     update();
   } catch {
@@ -135,6 +142,68 @@ async function scan() {
     $("download").disabled = true;
     $("status").textContent = "Chrome doesn’t allow scanning this page.";
   }
+}
+
+async function sendToChompy(url, button) {
+  button.disabled = true;
+  try {
+    const reply = await chrome.runtime.sendNativeMessage("me.chmp.chompy_dl", { url, referer: pageUrl });
+    if (!reply.ok) throw new Error(reply.error);
+    button.textContent = "Sent";
+  } catch (error) {
+    button.textContent = "Send to Chompy DL";
+    $("status").textContent = /host not found|forbidden/i.test(error.message)
+      ? "Mac helper not set up. See the README, or use Copy link."
+      : `Could not send: ${error.message}`;
+  }
+  setTimeout(() => { button.textContent = "Send to Chompy DL"; button.disabled = false; }, 3000);
+}
+
+// Runs in the page. Scrolls one step and reports where it got to.
+function scrollStep() {
+  let box = document.scrollingElement;
+  if (box.scrollHeight <= box.clientHeight + 10) {
+    // Some sites scroll an inner panel instead of the page.
+    box = [...document.querySelectorAll("body *")]
+      .filter((e) => e.scrollHeight > e.clientHeight + 100 &&
+                     /auto|scroll/.test(getComputedStyle(e).overflowY))
+      .sort((a, b) => b.clientHeight * b.clientWidth - a.clientHeight * a.clientWidth)[0] || box;
+  }
+  box.scrollBy({ top: box.clientHeight * 0.8, behavior: "instant" });
+  return { height: box.scrollHeight,
+           atEnd: box.scrollTop + box.clientHeight >= box.scrollHeight - 5 };
+}
+
+const MAX_STEPS = 150; // endless feeds would otherwise never stop
+
+async function autoScroll() {
+  if (scrolling) { scrolling = false; return; }
+  scrolling = true;
+  $("scroll").textContent = "Stop scrolling";
+  let reason = "Stopped.";
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    let height = 0, quiet = 0, steps = 0;
+    while (scrolling) {
+      const [now] = await chrome.tabs.query({ active: true, currentWindow: true });
+      if (now.id !== tab.id) break;
+      const [{ result }] = await chrome.scripting.executeScript({
+        target: { tabId: tab.id }, func: scrollStep,
+      });
+      await new Promise((done) => setTimeout(done, 900));
+      await scan();
+      // Give slow pages a few tries at the bottom before giving up.
+      quiet = result.atEnd && result.height === height ? quiet + 1 : 0;
+      height = result.height;
+      if (quiet >= 4) { reason = "Reached the end."; break; }
+      if (++steps >= MAX_STEPS) { reason = "Stopped at the limit. Click again to continue."; break; }
+    }
+  } catch {
+    reason = "Chrome doesn’t allow scrolling this page.";
+  }
+  scrolling = false;
+  $("scroll").textContent = "Auto-scroll";
+  $("status").textContent = `${reason} ${[...cards.values()].filter((c) => !c.node.hidden).length} shown.`;
 }
 
 async function loop() {
@@ -178,6 +247,7 @@ $("none").onclick = () => {
   for (const c of cards.values()) if (c.box) c.box.checked = false;
   update();
 };
+$("scroll").onclick = autoScroll;
 $("clear").onclick = () => { reset(); scan(); };
 $("type").onchange = update;
 $("min").onchange = update;
