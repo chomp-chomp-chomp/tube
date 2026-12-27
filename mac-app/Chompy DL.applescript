@@ -9,7 +9,7 @@ set toolPath to "~/Downloads/yt-dlp_macos"
 set setupCmd to "export PATH=\"/opt/homebrew/opt/ffmpeg-full/bin:/usr/local/opt/ffmpeg-full/bin:$PATH:/opt/homebrew/bin:/usr/local/bin\"; "
 set installCmd to "[ -x " & toolPath & " ] || { curl -fL -o " & toolPath & " https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_macos && chmod +x " & toolPath & "; }; "
 set evenSize to "scale=trunc(iw/2)*2:trunc(ih/2)*2"
-set encodeOptions to " -crf 20 -pix_fmt yuv420p -c:a aac "
+set encodeOptions to " -pix_fmt yuv420p -c:a aac "
 -- $f is the input, $o the output and $p the progress file. caffeinate stops the Mac sleeping.
 set ffStart to "caffeinate -i ffmpeg -nostdin -n -nostats -progress \"$p\" -i \"$f\""
 
@@ -28,16 +28,16 @@ else if choice is "Make videos smaller" then
 		set sizeFilter to shrinkFilter(sizeName)
 		set nameSuffix to " " & sizeName
 	end if
-	set presetName to askSpeed()
-	if presetName is "" then return
-	set jobCmd to ffStart & " -vf \"" & sizeFilter & "\" -c:v libx264 -preset " & presetName & " -crf 26 -pix_fmt yuv420p -c:a aac -b:a 128k \"$o\""
+	set videoCodec to askSpeed("26", "50", "2500k")
+	if videoCodec is "" then return
+	set jobCmd to ffStart & " -vf \"" & sizeFilter & "\" " & videoCodec & " -pix_fmt yuv420p -c:a aac -b:a 128k \"$o\""
 	runJobs(setupCmd, videoFiles, nameSuffix, jobCmd)
 	return
 else if choice is "Convert videos to MP4" then
 	set videoFiles to pickVideos(setupCmd)
-	set presetName to askSpeed()
-	if presetName is "" then return
-	set jobCmd to ffStart & " -vf \"" & evenSize & "\" -c:v libx264 -preset " & presetName & encodeOptions & "\"$o\""
+	set videoCodec to askSpeed("20", "65", "6000k")
+	if videoCodec is "" then return
+	set jobCmd to ffStart & " -vf \"" & evenSize & "\" " & videoCodec & encodeOptions & "\"$o\""
 	runJobs(setupCmd, videoFiles, " converted", jobCmd)
 	return
 else if choice is "Convert and burn a subtitle file" then
@@ -45,10 +45,10 @@ else if choice is "Convert and burn a subtitle file" then
 	set subFile to POSIX path of (choose file with prompt "Choose the subtitle file")
 	set sizeFilter to askOutputSize(evenSize)
 	if sizeFilter is "" then return
-	set presetName to askSpeed()
-	if presetName is "" then return
+	set videoCodec to askSpeed("20", "65", "6000k")
+	if videoCodec is "" then return
 	-- Resizing comes first, so the text is drawn sharply at the final size.
-	set jobCmd to "s=" & quoted form of subFile & "; d=$(mktemp -d) && cp \"$s\" \"$d/subs.${s##*.}\" && cd \"$d\" && " & ffStart & " -vf \"" & sizeFilter & ",subtitles=subs.${s##*.}\" -c:v libx264 -preset " & presetName & encodeOptions & "\"$o\""
+	set jobCmd to "s=" & quoted form of subFile & "; d=$(mktemp -d) && cp \"$s\" \"$d/subs.${s##*.}\" && cd \"$d\" && " & ffStart & " -vf \"" & sizeFilter & ",subtitles=subs.${s##*.}\" " & videoCodec & encodeOptions & "\"$o\""
 	runJobs(setupCmd, {videoFile}, " subtitled", jobCmd)
 	return
 else if choice is "Burn in subtitles already inside a video" then
@@ -68,9 +68,9 @@ else if choice is "Burn in subtitles already inside a video" then
 	set trackNumber to ((text 1 thru ((offset of ":" in chosenTrack) - 1) of chosenTrack) as integer) - 1
 	set sizeFilter to askOutputSize(evenSize)
 	if sizeFilter is "" then return
-	set presetName to askSpeed()
-	if presetName is "" then return
-	set outputOptions to " -c:v libx264 -preset " & presetName & encodeOptions & "\"$o\""
+	set videoCodec to askSpeed("20", "65", "6000k")
+	if videoCodec is "" then return
+	set outputOptions to " " & videoCodec & encodeOptions & "\"$o\""
 	if chosenTrack contains "pgs" or chosenTrack contains "dvd_sub" or chosenTrack contains "dvb_sub" or chosenTrack contains "xsub" then
 		-- picture-based subtitles are laid on top of the video, then both are resized
 		set jobCmd to ffStart & " -filter_complex \"[0:v:0][0:s:" & trackNumber & "]overlay," & sizeFilter & "[v]\" -map \"[v]\" -map \"0:a:0?\"" & outputOptions
@@ -152,12 +152,20 @@ on askOutputSize(evenSize)
 	return shrinkFilter(item 1 of sizePick)
 end askOutputSize
 
-on askSpeed()
-	set speedPick to choose from list {"Normal", "Faster (bigger file)", "Fastest (much bigger file)"} with prompt "Encoding speed?" default items {"Normal"}
+-- Returns the ffmpeg video settings for the chosen speed, or "" if cancelled.
+on askSpeed(crf, hardwareQuality, intelBitrate)
+	set speedPick to choose from list {"Normal", "Fast", "Very Fast", "Hardware (quickest)"} with prompt "Encoding speed?" default items {"Fast"}
 	if speedPick is false then return ""
-	if item 1 of speedPick is "Normal" then return "medium"
-	if item 1 of speedPick starts with "Faster" then return "veryfast"
-	return "ultrafast"
+	set speedName to item 1 of speedPick
+	if speedName is "Hardware (quickest)" then
+		-- The Mac's video chip. Intel Macs can only be given a bitrate, not a quality.
+		if (do shell script "uname -m") is "arm64" then return "-c:v h264_videotoolbox -q:v " & hardwareQuality
+		return "-c:v h264_videotoolbox -allow_sw 1 -b:v " & intelBitrate
+	end if
+	set presetName to "medium"
+	if speedName is "Fast" then set presetName to "fast"
+	if speedName is "Very Fast" then set presetName to "veryfast"
+	return "-c:v libx264 -preset " & presetName & " -crf " & crf
 end askSpeed
 
 on clockText(secs)
