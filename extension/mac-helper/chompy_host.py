@@ -23,6 +23,11 @@ def command_for(message):
     referer = message.get("referer")
     if is_link(referer) and referer != url:
         options += " --referer " + shlex.quote(referer)
+    name = message.get("name")
+    if isinstance(name, str) and name.isprintable():
+        name = name.replace("/", " ").lstrip(". ")[:80]
+        # "%" starts a placeholder in yt-dlp's output template, so double it.
+        options += " -o " + shlex.quote(name.replace("%", "%%") + ".%(ext)s")
     path = ("export PATH=\"/opt/homebrew/opt/ffmpeg-full/bin:/usr/local/opt/ffmpeg-full/bin:"
             "$PATH:/opt/homebrew/bin:/usr/local/bin\"; ")
     return path + "~/Downloads/yt-dlp_macos " + options + " -- " + shlex.quote(url)

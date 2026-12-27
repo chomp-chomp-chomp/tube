@@ -4,6 +4,10 @@ let pageKey = "";
 let pageTitle = "page";
 let pageUrl = "";
 let scrolling = false;
+let zipping = false;
+let noticeUntil = 0;
+const playlists = new Map(); // playlist url -> what reading it told us
+const variants = new Set();  // playlists that are one quality of a listed stream
 
 function el(tag, props = {}) {
   return Object.assign(document.createElement(tag), props);
@@ -17,7 +21,7 @@ function fileName(url) {
 }
 
 function addCard(item) {
-  const key = `${item.type === "stream" || item.type === "link" ? "v:" : ""}${item.url}`;
+  const key = `${["stream", "link", "hls"].includes(item.type) ? "v:" : ""}${item.url}`;
   const old = cards.get(key);
   if (old) {
     if (item.thumb && !old.hasThumb) setThumb(old, item.thumb);
@@ -46,16 +50,17 @@ function addCard(item) {
       setTimeout(() => (copy.textContent = "Copy link"), 1500);
     };
     const send = el("button", { textContent: "Send to Chompy DL", className: "primary send" });
-    send.onclick = () => sendToChompy(item.url, send);
+    send.onclick = () => sendToChompy(item, send);
     label.textContent = new URL(item.url).hostname.replace(/^www\./, "");
     meta.append(label, copy);
     card.node.append(send);
-    card.node.append(el("div", {
+    card.note = el("div", {
       className: "note",
       textContent: item.type === "stream"
-        ? "Streamed video. The link may not fetch the one you expect."
-        : "Embedded video.",
-    }));
+        ? "This page’s link. If a stream is listed too, try this first on well-known sites."
+        : item.type === "hls" ? "Stream found while the page played." : "Embedded video.",
+    });
+    card.node.append(card.note);
   }
 
   if (item.type === "image") {
@@ -70,6 +75,50 @@ function addCard(item) {
 
   cards.set(key, card);
   $("grid").append(card.node);
+}
+
+const clock = (seconds) => {
+  const s = Math.round(seconds);
+  const rest = `${String(Math.floor(s / 60) % 60).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+  return s >= 3600 ? `${Math.floor(s / 3600)}:${rest}` : rest;
+};
+
+// Read an HLS playlist: a "master" lists qualities, any other lists the pieces.
+async function describe(url) {
+  try {
+    const response = await fetch(url, { credentials: "include" });
+    const text = await response.text();
+    if (!response.ok || !text.startsWith("#EXTM3U")) return { children: [] };
+    const lines = text.split(/\r?\n/);
+    if (text.includes("#EXT-X-STREAM-INF")) {
+      const children = lines.filter((l) => l && !l.startsWith("#"));
+      for (const [, uri] of text.matchAll(/^#EXT-X-(?:MEDIA|I-FRAME-STREAM-INF):.*URI="([^"]+)"/gm)) {
+        children.push(uri);
+      }
+      const heights = [...text.matchAll(/RESOLUTION=\d+x(\d+)/g)].map((m) => Number(m[1]));
+      return { children: children.map((c) => new URL(c, response.url).href),
+               label: heights.length ? `up to ${Math.max(...heights)}p` : "" };
+    }
+    const seconds = [...text.matchAll(/^#EXTINF:([\d.]+)/gm)].reduce((n, m) => n + Number(m[1]), 0);
+    const live = !text.includes("#EXT-X-ENDLIST");
+    return { children: [], label: live ? "live" : seconds ? clock(seconds) : "" };
+  } catch {
+    return { children: [] };
+  }
+}
+
+async function addStreams(streams) {
+  for (const { url } of streams) {
+    if (!playlists.has(url)) playlists.set(url, await describe(url));
+    const info = playlists.get(url);
+    info.children.forEach((c) => variants.add(c));
+  }
+  for (const { url, referer } of streams) {
+    addCard({ type: "hls", url, referer });
+    const card = cards.get(`v:${url}`);
+    const { label } = playlists.get(url);
+    if (label) card.label.textContent = `Stream · ${label}`;
+  }
 }
 
 function setThumb(card, src) {
@@ -93,7 +142,8 @@ function visible(card) {
   const isImage = card.item.type === "image";
   if (wanted === "image" && !isImage) return false;
   if (wanted === "video" && isImage) return false;
-  if (wanted === "chompy" && card.item.type !== "link" && card.item.type !== "stream") return false;
+  if (wanted === "chompy" && !["link", "stream", "hls"].includes(card.item.type)) return false;
+  if (card.item.type === "hls" && variants.has(card.item.url)) return false;
   // SVGs without a fixed size and unloaded previews report 0: keep those.
   return !isImage || !card.width || Math.max(card.width, card.height) >= Number($("min").value);
 }
@@ -110,9 +160,17 @@ function update() {
   const count = selected().length;
   $("download").disabled = !count;
   $("download").textContent = count ? `Download ${count}` : "Download";
+  $("zip").disabled = zipping || !count;
+  if (zipping || Date.now() < noticeUntil) return;
   $("status").textContent = shown
     ? `${shown} shown. Scroll the page to find more.`
     : "Nothing found yet. Scroll the page or lower the size filter.";
+}
+
+// A message that the routine scan must not overwrite straight away.
+function notice(text) {
+  noticeUntil = Date.now() + 8000;
+  $("status").textContent = text;
 }
 
 function reset() {
@@ -135,6 +193,8 @@ async function scan() {
     pageTitle = top.page.title || "page";
     pageUrl = tab.url;
     for (const frame of frames) frame.result?.items.forEach(addCard);
+    const stored = `streams:${tab.id}`;
+    await addStreams((await chrome.storage.session.get(stored))[stored] || []);
     update();
   } catch {
     reset();
@@ -144,17 +204,27 @@ async function scan() {
   }
 }
 
-async function sendToChompy(url, button) {
+// A readable file name for a stream, which otherwise arrives as "master.mp4".
+function streamName(url) {
+  let hash = 0;
+  for (const c of url) hash = (Math.imul(hash, 31) + c.charCodeAt(0)) >>> 0;
+  return `${folderName(pageTitle)} ${hash.toString(16).slice(0, 6)}`;
+}
+
+async function sendToChompy(item, button) {
+  const message = item.type === "hls"
+    ? { url: item.url, referer: item.referer || pageUrl, name: streamName(item.url) }
+    : { url: item.url, referer: pageUrl };
   button.disabled = true;
   try {
-    const reply = await chrome.runtime.sendNativeMessage("me.chmp.chompy_dl", { url, referer: pageUrl });
+    const reply = await chrome.runtime.sendNativeMessage("me.chmp.chompy_dl", message);
     if (!reply.ok) throw new Error(reply.error);
     button.textContent = "Sent";
   } catch (error) {
     button.textContent = "Send to Chompy DL";
-    $("status").textContent = /host not found|forbidden/i.test(error.message)
+    notice(/host not found|forbidden/i.test(error.message)
       ? "Mac helper not set up. See the README, or use Copy link."
-      : `Could not send: ${error.message}`;
+      : `Could not send: ${error.message}`);
   }
   setTimeout(() => { button.textContent = "Send to Chompy DL"; button.disabled = false; }, 3000);
 }
@@ -203,7 +273,7 @@ async function autoScroll() {
   }
   scrolling = false;
   $("scroll").textContent = "Auto-scroll";
-  $("status").textContent = `${reason} ${[...cards.values()].filter((c) => !c.node.hidden).length} shown.`;
+  notice(`${reason} ${[...cards.values()].filter((c) => !c.node.hidden).length} shown.`);
 }
 
 async function loop() {
@@ -216,11 +286,11 @@ const folderName = (title) =>
     .replace(/^[. ]+/, "").slice(0, 60).replace(/[. ]+$/, "") || "page";
 
 // Keep Chrome's own file name, but put it in "Downloads/Chompy DL/<page title>".
-const folders = new Map(); // url -> folder
+const targets = new Map(); // url -> function from Chrome's name to our path
 chrome.downloads.onDeterminingFilename.addListener((download, suggest) => {
-  const folder = download.byExtensionId === chrome.runtime.id && folders.get(download.url);
-  if (folder) {
-    suggest({ filename: `Chompy DL/${folder}/${download.filename}`, conflictAction: "uniquify" });
+  const target = download.byExtensionId === chrome.runtime.id && targets.get(download.url);
+  if (target) {
+    suggest({ filename: target(download.filename), conflictAction: "uniquify" });
   } else {
     suggest();
   }
@@ -230,13 +300,69 @@ $("download").onclick = async () => {
   const folder = folderName(pageTitle);
   let failed = 0;
   for (const card of selected()) {
-    folders.set(card.item.url, folder);
+    targets.set(card.item.url, (name) => `Chompy DL/${folder}/${name}`);
     try { await chrome.downloads.download({ url: card.item.url }); }
     catch { failed++; }
     card.box.checked = false;
   }
   update();
-  if (failed) $("status").textContent = `${failed} could not be downloaded.`;
+  if (failed) notice(`${failed} could not be downloaded.`);
+};
+
+const ZIP_LIMIT = 1024 ** 3; // the whole zip is built in memory
+const EXTENSIONS = { "image/jpeg": "jpg", "image/png": "png", "image/gif": "gif",
+  "image/webp": "webp", "image/avif": "avif", "image/svg+xml": "svg",
+  "video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov" };
+
+function entryName(url, type, used) {
+  let name = url.startsWith("data:") ? "image" : fileName(url);
+  name = name.replace(/[\\/:*?"<>|\x00-\x1f]/g, "_").replace(/^\.+/, "").slice(-100) || "file";
+  const dot = name.lastIndexOf(".");
+  let stem = dot > 0 ? name.slice(0, dot) : name;
+  let ext = dot > 0 ? name.slice(dot) : "";
+  if (EXTENSIONS[type] && !/^\.(jpe?g|png|gif|webp|avif|svg|mp4|webm|mov|m4v|mkv)$/i.test(ext)) {
+    stem = name;
+    ext = `.${EXTENSIONS[type]}`;
+  }
+  let result = stem + ext;
+  for (let n = 2; used.has(result.toLowerCase()); n++) result = `${stem} (${n})${ext}`;
+  used.add(result.toLowerCase());
+  return result;
+}
+
+$("zip").onclick = async () => {
+  const chosen = selected(), title = folderName(pageTitle);
+  const files = [], used = new Set();
+  let total = 0, failed = 0;
+  zipping = true;
+  update();
+  for (const [i, card] of chosen.entries()) {
+    $("status").textContent = `Zipping ${i + 1} of ${chosen.length}…`;
+    try {
+      const response = await fetch(card.item.url, { credentials: "include" });
+      const type = (response.headers.get("content-type") || "").split(";")[0];
+      // A web page here means the site refused and sent something else.
+      if (!response.ok || type === "text/html") throw new Error("refused");
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      if (total + bytes.length > ZIP_LIMIT) throw new Error("too big");
+      total += bytes.length;
+      files.push({ name: entryName(card.item.url, type, used), bytes });
+      card.box.checked = false; // anything left ticked did not make it in
+    } catch {
+      failed++;
+    }
+  }
+  if (files.length) {
+    const url = URL.createObjectURL(makeZip(files));
+    targets.set(url, () => `Chompy DL/${title}.zip`);
+    await chrome.downloads.download({ url });
+    setTimeout(() => URL.revokeObjectURL(url), 10 * 60 * 1000);
+  }
+  zipping = false;
+  update();
+  notice(failed
+    ? `Zipped ${files.length}. Left out ${failed} (failed or too big), still ticked.`
+    : `Zipped ${files.length}.`);
 };
 
 $("all").onclick = () => {

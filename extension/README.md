@@ -17,6 +17,8 @@ Keep the folder where it is: Chrome loads the extension from it.
 - Tick items and click **Download**. Files go to `Downloads/Chompy DL/<page title>/`.
 - Streamed and embedded videos have **Send to Chompy DL** and **Copy link** buttons instead.
 - **Auto-scroll** scrolls the page for you. It stops at the end, after 150 steps, or when you click Stop.
+- **Zip** puts the ticked files into one zip in `Downloads/Chompy DL/` (up to 1 GB).
+- Press play on a video to have its stream listed. Then send it to Chompy DL.
 - The **Needs Chompy DL** filter shows only the videos the browser cannot download itself.
 
 ## Set up Send to Chompy DL (Mac, once)
@@ -32,6 +34,8 @@ It needs `python3`, which comes with Homebrew's requirements.
 - Items that appear and vanish within about a second of fast scrolling can be missed.
 
 ## Permissions
+
+It notes the addresses of streaming playlists that pages load, and keeps them only until the browser closes.
 
 It needs access to all sites so it can read the page you have open while the panel is showing.
 It sends nothing anywhere; thumbnails are loaded from the sites they come from.
