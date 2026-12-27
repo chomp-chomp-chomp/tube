@@ -9,31 +9,48 @@ set toolPath to "~/Downloads/yt-dlp_macos"
 set setupCmd to "export PATH=\"/opt/homebrew/opt/ffmpeg-full/bin:/usr/local/opt/ffmpeg-full/bin:$PATH:/opt/homebrew/bin:/usr/local/bin\"; "
 set installCmd to "[ -x " & toolPath & " ] || { curl -fL -o " & toolPath & " https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_macos && chmod +x " & toolPath & "; }; "
 set evenSize to "scale=trunc(iw/2)*2:trunc(ih/2)*2"
-set encodeOptions to " -c:v libx264 -crf 20 -pix_fmt yuv420p -c:a aac "
+set encodeOptions to " -crf 20 -pix_fmt yuv420p -c:a aac "
+-- $f is the input, $o the output and $p the progress file. caffeinate stops the Mac sleeping.
+set ffStart to "caffeinate -i ffmpeg -nostdin -n -nostats -progress \"$p\" -i \"$f\""
 
 if choice is "Show video info" then
 	pickVideo(setupCmd)
 	return
 else if choice is "Make videos smaller" then
 	set videoFiles to pickVideos(setupCmd)
-	set sizeChoice to choose from list {"1080p", "720p", "480p", "Same resolution, more compressed"} with prompt "How small?" default items {"720p"}
-	if sizeChoice is false then return
-	set sizeName to item 1 of sizeChoice
+	set sizePick to choose from list {"1080p", "720p", "480p", "Same resolution, more compressed"} with prompt "How small?" default items {"720p"}
+	if sizePick is false then return
+	set sizeName to item 1 of sizePick
 	if sizeName is "Same resolution, more compressed" then
 		set sizeFilter to evenSize
-		set sizeName to "smaller"
+		set nameSuffix to " smaller"
 	else
-		set n to text 1 thru -2 of sizeName
-		set sizeFilter to "scale='if(gt(iw,ih),-2,min(" & n & ",iw))':'if(gt(iw,ih),min(" & n & ",ih),-2)'"
+		set sizeFilter to shrinkFilter(sizeName)
+		set nameSuffix to " " & sizeName
 	end if
-	set runCmd to forEachFile(videoFiles, "ffmpeg -nostdin -n -i \"$f\" -vf \"" & sizeFilter & "\" -c:v libx264 -crf 26 -pix_fmt yuv420p -c:a aac -b:a 128k \"${f%.*} " & sizeName & ".mp4\"")
+	set presetName to askSpeed()
+	if presetName is "" then return
+	set jobCmd to ffStart & " -vf \"" & sizeFilter & "\" -c:v libx264 -preset " & presetName & " -crf 26 -pix_fmt yuv420p -c:a aac -b:a 128k \"$o\""
+	runJobs(setupCmd, videoFiles, nameSuffix, jobCmd)
+	return
 else if choice is "Convert videos to MP4" then
 	set videoFiles to pickVideos(setupCmd)
-	set runCmd to forEachFile(videoFiles, "ffmpeg -nostdin -n -i \"$f\" -vf \"" & evenSize & "\"" & encodeOptions & "\"${f%.*} converted.mp4\"")
+	set presetName to askSpeed()
+	if presetName is "" then return
+	set jobCmd to ffStart & " -vf \"" & evenSize & "\" -c:v libx264 -preset " & presetName & encodeOptions & "\"$o\""
+	runJobs(setupCmd, videoFiles, " converted", jobCmd)
+	return
 else if choice is "Convert and burn a subtitle file" then
 	set videoFile to pickVideo(setupCmd)
 	set subFile to POSIX path of (choose file with prompt "Choose the subtitle file")
-	set runCmd to "f=" & quoted form of videoFile & "; s=" & quoted form of subFile & "; d=$(mktemp -d) && cp \"$s\" \"$d/subs.${s##*.}\" && cd \"$d\" && ffmpeg -n -i \"$f\" -vf \"subtitles=subs.${s##*.}," & evenSize & "\"" & encodeOptions & "\"${f%.*} subtitled.mp4\""
+	set sizeFilter to askOutputSize(evenSize)
+	if sizeFilter is "" then return
+	set presetName to askSpeed()
+	if presetName is "" then return
+	-- Resizing comes first, so the text is drawn sharply at the final size.
+	set jobCmd to "s=" & quoted form of subFile & "; d=$(mktemp -d) && cp \"$s\" \"$d/subs.${s##*.}\" && cd \"$d\" && " & ffStart & " -vf \"" & sizeFilter & ",subtitles=subs.${s##*.}\" -c:v libx264 -preset " & presetName & encodeOptions & "\"$o\""
+	runJobs(setupCmd, {videoFile}, " subtitled", jobCmd)
+	return
 else if choice is "Burn in subtitles already inside a video" then
 	set videoFile to pickVideo(setupCmd)
 	set trackText to do shell script setupCmd & "ffprobe -v error -select_streams s -show_entries stream=codec_name:stream_tags=language,title -of csv=p=0 " & quoted form of videoFile & " | awk '{print NR\": \"$0}'"
@@ -44,17 +61,24 @@ else if choice is "Burn in subtitles already inside a video" then
 	set trackList to paragraphs of trackText
 	set chosenTrack to item 1 of trackList
 	if (count of trackList) > 1 then
-		set answer to choose from list trackList with prompt "Which subtitles?"
-		if answer is false then return
-		set chosenTrack to item 1 of answer
+		set pickedList to choose from list trackList with prompt "Which subtitles?"
+		if pickedList is false then return
+		set chosenTrack to item 1 of pickedList
 	end if
 	set trackNumber to ((text 1 thru ((offset of ":" in chosenTrack) - 1) of chosenTrack) as integer) - 1
+	set sizeFilter to askOutputSize(evenSize)
+	if sizeFilter is "" then return
+	set presetName to askSpeed()
+	if presetName is "" then return
+	set outputOptions to " -c:v libx264 -preset " & presetName & encodeOptions & "\"$o\""
 	if chosenTrack contains "pgs" or chosenTrack contains "dvd_sub" or chosenTrack contains "dvb_sub" or chosenTrack contains "xsub" then
-		-- picture-based subtitles are laid on top of the video
-		set runCmd to "f=" & quoted form of videoFile & "; ffmpeg -n -i \"$f\" -filter_complex \"[0:v:0][0:s:" & trackNumber & "]overlay," & evenSize & "[v]\" -map \"[v]\" -map \"0:a:0?\"" & encodeOptions & "\"${f%.*} subtitled.mp4\""
+		-- picture-based subtitles are laid on top of the video, then both are resized
+		set jobCmd to ffStart & " -filter_complex \"[0:v:0][0:s:" & trackNumber & "]overlay," & sizeFilter & "[v]\" -map \"[v]\" -map \"0:a:0?\"" & outputOptions
 	else
-		set runCmd to "f=" & quoted form of videoFile & "; d=$(mktemp -d) && ln -s \"$f\" \"$d/in\" && cd \"$d\" && ffmpeg -n -i \"$f\" -vf \"subtitles=in:si=" & trackNumber & "," & evenSize & "\"" & encodeOptions & "\"${f%.*} subtitled.mp4\""
+		set jobCmd to "d=$(mktemp -d) && ln -s \"$f\" \"$d/in\" && cd \"$d\" && " & ffStart & " -vf \"subtitles=in:si=" & trackNumber & "," & sizeFilter & "\"" & outputOptions
 	end if
+	runJobs(setupCmd, {videoFile}, " subtitled", jobCmd)
+	return
 else if choice is "Update the downloader" then
 	set runCmd to toolPath & " -U"
 else if choice is "Pick videos from a link" then
@@ -116,14 +140,97 @@ on askForLink()
 	return videoLink
 end askForLink
 
--- Run one command on each file in turn, with $f as the file. Fails if any did.
-on forEachFile(videoFiles, fileCommand)
-	set fileList to ""
-	repeat with videoFile in videoFiles
-		set fileList to fileList & " " & quoted form of (videoFile as text)
+on shrinkFilter(sizeName)
+	set n to text 1 thru -2 of sizeName
+	return "scale='if(gt(iw,ih),-2,min(" & n & ",iw))':'if(gt(iw,ih),min(" & n & ",ih),-2)'"
+end shrinkFilter
+
+on askOutputSize(evenSize)
+	set sizePick to choose from list {"Keep original size", "1080p", "720p", "480p"} with prompt "Output size? Smaller is faster." default items {"Keep original size"}
+	if sizePick is false then return ""
+	if item 1 of sizePick is "Keep original size" then return evenSize
+	return shrinkFilter(item 1 of sizePick)
+end askOutputSize
+
+on askSpeed()
+	set speedPick to choose from list {"Normal", "Faster (bigger file)", "Fastest (much bigger file)"} with prompt "Encoding speed?" default items {"Normal"}
+	if speedPick is false then return ""
+	if item 1 of speedPick is "Normal" then return "medium"
+	if item 1 of speedPick starts with "Faster" then return "veryfast"
+	return "ultrafast"
+end askSpeed
+
+on clockText(secs)
+	set secs to secs as integer
+	set hh to secs div 3600
+	set mm to text -2 thru -1 of ("0" & ((secs mod 3600) div 60))
+	set ss to text -2 thru -1 of ("0" & (secs mod 60))
+	return (hh as text) & ":" & mm & ":" & ss
+end clockText
+
+-- Run ffmpeg on each file in the background, showing a progress window.
+on runJobs(setupCmd, videoFiles, nameSuffix, jobCmd)
+	set failedNames to ""
+	set fileTotal to count of videoFiles
+	repeat with fileIndex from 1 to fileTotal
+		set inPath to (item fileIndex of videoFiles) as text
+		set shortName to do shell script "basename " & quoted form of inPath
+		set outPath to do shell script "f=" & quoted form of inPath & "; printf '%s' \"${f%.*}\"" & quoted form of (nameSuffix & ".mp4")
+		if (do shell script "[ -e " & quoted form of outPath & " ] && echo yes || echo no") is "yes" then
+			set failedNames to failedNames & shortName & ": the new file already exists" & return
+		else
+			set totalSecs to (do shell script setupCmd & "ffprobe -v error -show_entries format=duration -of default=nw=1:nk=1 " & quoted form of inPath & " | awk '{print int($1)}'")
+			if totalSecs is "" then set totalSecs to "0"
+			set totalSecs to totalSecs as integer
+			set workDir to do shell script "mktemp -d"
+			set progressPath to workDir & "/progress"
+			set statusPath to workDir & "/status"
+			set logPath to workDir & "/log"
+			set jobPid to do shell script setupCmd & "f=" & quoted form of inPath & "; o=" & quoted form of outPath & "; p=" & quoted form of progressPath & "; ( " & jobCmd & "; echo $? > " & quoted form of statusPath & " ) > " & quoted form of logPath & " 2>&1 < /dev/null & echo $!"
+
+			set progress total steps to 100
+			set progress completed steps to 0
+			set progress description to "File " & fileIndex & " of " & fileTotal & ": " & shortName
+			set progress additional description to "Starting…"
+			set startTime to current date
+			try
+				repeat
+					delay 1
+					set exitText to do shell script "cat " & quoted form of statusPath & " 2>/dev/null || true"
+					if exitText is not "" then exit repeat
+					set doneSecs to (do shell script "tail -n 30 " & quoted form of progressPath & " 2>/dev/null | awk -F= '/^out_time_us=/ {t=$2} END {print int(t/1000000)}'") as integer
+					set elapsedSecs to (current date) - startTime
+					set infoLine to "Elapsed " & clockText(elapsedSecs)
+					if doneSecs > 0 and totalSecs > 0 then
+						set pct to (doneSecs * 100) div totalSecs
+						if pct > 99 then set pct to 99
+						set leftSecs to (elapsedSecs * (totalSecs - doneSecs)) div doneSecs
+						if leftSecs < 0 then set leftSecs to 0
+						set progress completed steps to pct
+						set infoLine to (pct as text) & "%  •  " & infoLine & "  •  about " & clockText(leftSecs) & " left"
+					end if
+					set progress additional description to infoLine
+				end repeat
+			on error errText number errNumber
+				-- Stop was clicked: end ffmpeg and remove the half-made file.
+				do shell script "pkill -P " & jobPid & " || true; rm -f " & quoted form of outPath
+				error errText number errNumber
+			end try
+			if exitText is not "0" then
+				set why to do shell script "tail -n 3 " & quoted form of logPath
+				set failedNames to failedNames & shortName & ": " & why & return
+				do shell script "rm -f " & quoted form of outPath
+			end if
+		end if
 	end repeat
-	return "failed=0; for f in" & fileList & "; do " & fileCommand & " || failed=$((failed+1)); done; echo \"Files that failed: $failed\"; [ $failed -eq 0 ]"
-end forEachFile
+	if failedNames is "" then
+		set progress completed steps to 100
+		display notification "Finished" with title "Chompy DL" sound name "Glass"
+		display dialog "Finished. The new files are next to the originals." with title "Chompy DL" buttons {"OK"} default button "OK"
+	else
+		display alert "Some files didn't finish" message failedNames
+	end if
+end runJobs
 
 on pickVideos(setupCmd)
 	set chosen to choose file with prompt "Choose one or more videos (hold ⌘ for several)" with multiple selections allowed
