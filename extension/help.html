@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chompy DL help</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body { max-width: 640px; margin: 0 auto; padding: 24px; font: 15px/1.5 system-ui, sans-serif; }
+    h1 { display: flex; gap: 10px; align-items: center; }
+    h2 { margin-top: 32px; border-bottom: 2px solid #f91d28; }
+    dt { font-weight: 600; margin-top: 10px; }
+    dd { margin: 0; }
+    code { background: #8882; padding: 1px 4px; border-radius: 3px; }
+  </style>
+</head>
+<body>
+  <h1><img src="icons/48.png" alt="" width="36" height="36">Chompy DL help</h1>
+
+  <h2>Quick start</h2>
+  <ol>
+    <li>Open a page, then click the Chompy DL icon in the toolbar.</li>
+    <li>Scroll the page, or click <b>Auto-scroll</b>, to load more.</li>
+    <li>Tick what you want and click <b>Download</b> or <b>Zip</b>.</li>
+    <li>For a video without a tick box, click <b>Send to Chompy DL</b>.</li>
+  </ol>
+  <p>Files from Download and Zip go to <code>Downloads/Chompy DL</code>. Videos sent to your Mac go to <code>Downloads</code>.</p>
+
+  <h2>Buttons</h2>
+  <dl>
+    <dt>Select all / Select none</dt><dd>Ticks or unticks the files currently shown.</dd>
+    <dt>Download</dt><dd>Saves each ticked file, in a folder named after the page.</dd>
+    <dt>Zip</dt><dd>Saves the ticked files as one zip, up to 1 GB. Anything left out stays ticked.</dd>
+    <dt>Auto-scroll</dt><dd>Scrolls the page for you. Stops at the end, after 150 steps, or when you click Stop.</dd>
+    <dt>Find full size</dt><dd>Opens the pages that thumbnails link to, up to 100 per click, and swaps in bigger copies. Don’t use it on account or admin pages, since it loads links while you’re logged in.</dd>
+    <dt>Send to Chompy DL</dt><dd>Starts the download in Terminal on your Mac.</dd>
+    <dt>Copy link</dt><dd>Copies the video’s address.</dd>
+    <dt>Clear</dt><dd>Empties the list and scans the page again.</dd>
+  </dl>
+
+  <h2>Filters</h2>
+  <dl>
+    <dt>All, Images, Videos</dt><dd>Chooses what to show.</dd>
+    <dt>Needs Chompy DL</dt><dd>Shows only videos the browser can’t download itself.</dd>
+    <dt>Min. image size</dt><dd>Hides images whose longest side is smaller. It starts at 400 px and remembers your choice. It doesn’t affect videos.</dd>
+  </dl>
+
+  <h2>Kinds of video</h2>
+  <dl>
+    <dt>A file with a tick box</dt><dd>An ordinary video file. Download it directly.</dd>
+    <dt>A site name, such as youtube.com</dt><dd>An embedded player or a video page. Use this first on well-known sites.</dd>
+    <dt>A page address marked “This page’s link”</dt><dd>A streamed video. It may not fetch the one you expect if there are several.</dd>
+    <dt>Stream</dt><dd>A playlist found while a video played, shown with its quality or length. Press play, and look near the bottom of the list. Ads can appear too, so check the length. YouTube doesn’t produce these.</dd>
+  </dl>
+
+  <h2>If something goes wrong</h2>
+  <dl>
+    <dt>Nothing is listed</dt><dd>Refresh the page and lower the size filter. Chrome’s own pages and the Web Store can’t be scanned.</dd>
+    <dt>New items don’t seem to appear</dt><dd>They’re added at the bottom of the list.</dd>
+    <dt>“Mac helper not set up”</dt><dd>In Terminal, type <code>bash </code>, drag in <code>mac-helper/install.sh</code> from the extension folder, press Return, then restart Chrome.</dd>
+    <dt>Terminal shows a yt-dlp error</dt><dd>Update yt-dlp: <code>~/Downloads/yt-dlp_macos -U</code></dd>
+    <dt>A download fails or saves a web page</dt><dd>The site is refusing direct downloads.</dd>
+    <dt>Copy-protected video</dt><dd>Services such as Netflix don’t work.</dd>
+  </dl>
+
+  <h2>Privacy</h2>
+  <p>The extension reads pages to find media while the panel is open, and notes streaming playlist addresses until the browser closes. It sends your data to no one. It loads files from the sites they come from.</p>
+</body>
+</html>

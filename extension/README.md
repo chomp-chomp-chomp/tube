@@ -13,6 +13,8 @@ Keep the folder where it is: Chrome loads the extension from it.
 
 ## Use
 
+Click **Help** in the panel for a full guide.
+
 - Scroll the page to add newly loaded items to the list.
 - Tick items and click **Download**. Files go to `Downloads/Chompy DL/<page title>/`.
 - Streamed and embedded videos have **Send to Chompy DL** and **Copy link** buttons instead.
