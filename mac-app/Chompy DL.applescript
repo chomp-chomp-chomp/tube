@@ -23,7 +23,7 @@ else if choice is "Make videos smaller" then
 	set sizeName to item 1 of sizePick
 	if sizeName is "Same resolution, more compressed" then
 		set sizeFilter to evenSize
-		set nameSuffix to " smaller"
+		set nameSuffix to " (compressed {p}p CDL)"
 	else
 		set sizeFilter to shrinkFilter(sizeName)
 		set nameSuffix to " " & sizeName
@@ -38,7 +38,7 @@ else if choice is "Convert videos to MP4" then
 	set videoCodec to askSpeed("20", "65", "6000k")
 	if videoCodec is "" then return
 	set jobCmd to ffStart & " -vf \"" & evenSize & "\" " & videoCodec & encodeOptions & "\"$o\""
-	runJobs(setupCmd, videoFiles, " converted", jobCmd)
+	runJobs(setupCmd, videoFiles, " converted ({ext})", jobCmd)
 	return
 else if choice is "Convert and burn a subtitle file" then
 	set videoFile to pickVideo(setupCmd)
@@ -185,6 +185,30 @@ on clockText(secs)
 	return (hh as text) & ":" & mm & ":" & ss
 end clockText
 
+-- Fill in the parts of a new name that differ from file to file:
+-- {ext} is the original format, {p} the shorter side of the picture.
+on fillSuffix(setupCmd, inPath, nameSuffix)
+	set filled to nameSuffix
+	if filled contains "{ext}" then
+		set ext to do shell script "f=" & quoted form of inPath & "; printf '%s' \"${f##*.}\" | tr '[:upper:]' '[:lower:]'"
+		set filled to replaceText(filled, "{ext}", ext)
+	end if
+	if filled contains "{p}" then
+		set shortSide to do shell script setupCmd & "ffprobe -v error -select_streams v:0 -show_entries stream=width,height -of csv=p=0 " & quoted form of inPath & " | awk -F, 'NR==1 {print ($1<$2)?$1:$2}'"
+		set filled to replaceText(filled, "{p}", shortSide)
+	end if
+	return filled
+end fillSuffix
+
+on replaceText(theText, oldPart, newPart)
+	set AppleScript's text item delimiters to oldPart
+	set pieces to text items of theText
+	set AppleScript's text item delimiters to newPart
+	set joined to pieces as text
+	set AppleScript's text item delimiters to ""
+	return joined
+end replaceText
+
 -- Run ffmpeg on each file in the background, showing a progress window.
 on runJobs(setupCmd, videoFiles, nameSuffix, jobCmd)
 	set failedNames to ""
@@ -192,7 +216,7 @@ on runJobs(setupCmd, videoFiles, nameSuffix, jobCmd)
 	repeat with fileIndex from 1 to fileTotal
 		set inPath to (item fileIndex of videoFiles) as text
 		set shortName to do shell script "basename " & quoted form of inPath
-		set outPath to do shell script "f=" & quoted form of inPath & "; printf '%s' \"${f%.*}\"" & quoted form of (nameSuffix & ".mp4")
+		set outPath to do shell script "f=" & quoted form of inPath & "; printf '%s' \"${f%.*}\"" & quoted form of (fillSuffix(setupCmd, inPath, nameSuffix) & ".mp4")
 		if (do shell script "[ -e " & quoted form of outPath & " ] && echo yes || echo no") is "yes" then
 			set failedNames to failedNames & shortName & ": the new file already exists" & return
 		else

@@ -41,8 +41,9 @@ A smaller output size is also faster. The app never upscales. To shrink a video,
 
 - Downloads go to your **Downloads** folder.
 - New versions of your own files are saved next to the originals, which are not changed:
-  - `Title converted.mp4`
-  - `Title 720p.mp4` or `Title smaller.mp4`
+  - `Title converted (mkv).mp4`: the original format is in parentheses
+  - `Title 720p.mp4`: made smaller to 720p
+  - `Title (compressed 1080p CDL).mp4`: same resolution, more compressed
   - `Title (subs 720p CDL).mp4`
 
 ## Progress
