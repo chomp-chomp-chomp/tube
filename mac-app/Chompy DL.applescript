@@ -66,8 +66,8 @@ else if choice is "Pick videos from a link" then
 		with timeout of 600 seconds
 			set listing to do shell script setupCmd & installCmd & toolPath & " --flat-playlist --no-warnings --print " & quoted form of listFormat & " " & quoted form of videoLink
 		end timeout
-	on error message
-		display alert "Couldn't list the videos" message message
+	on error errText
+		display alert "Couldn't list the videos" message errText
 		return
 	end try
 	if listing is "" then
@@ -76,13 +76,13 @@ else if choice is "Pick videos from a link" then
 	end if
 	set answer to choose from list (paragraphs of listing) with title "Chompy DL" with prompt "Pick videos (hold ⌘ to choose several):" with multiple selections allowed
 	if answer is false then return
-	set numbers to {}
+	set pickedNumbers to {}
 	repeat with entry in answer
 		set entryText to entry as text
-		set end of numbers to text 1 thru ((offset of ")" in entryText) - 1) of entryText
+		set end of pickedNumbers to text 1 thru ((offset of ")" in entryText) - 1) of entryText
 	end repeat
 	set AppleScript's text item delimiters to ","
-	set wanted to numbers as text
+	set wanted to pickedNumbers as text
 	set AppleScript's text item delimiters to ""
 	set runCmd to toolPath & " -t mp4 --playlist-items " & wanted & " -P ~/Downloads " & quoted form of videoLink
 else
@@ -134,11 +134,11 @@ on pickVideos(setupCmd)
 	if (count of videoFiles) is 1 then
 		showInfo(setupCmd, item 1 of videoFiles)
 	else
-		set names to ""
+		set nameList to ""
 		repeat with videoFile in videoFiles
-			set names to names & (do shell script "basename " & quoted form of (videoFile as text)) & return
+			set nameList to nameList & (do shell script "basename " & quoted form of (videoFile as text)) & return
 		end repeat
-		display dialog names with title ((count of videoFiles) as text) & " videos" buttons {"Cancel", "Continue"} default button "Continue"
+		display dialog nameList with title ((count of videoFiles) as text) & " videos" buttons {"Cancel", "Continue"} default button "Continue"
 	end if
 	return videoFiles
 end pickVideos
